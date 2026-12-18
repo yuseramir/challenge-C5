@@ -1,4 +1,4 @@
-IKB21403 Vulnerability Analysis: Chapter 5 Enumeration Technical Report
+ />IKB21403 Vulnerability Analysis: Chapter 5 Enumeration Technical Report
 
 ## 1. Environment Setup
 
@@ -195,30 +195,190 @@ This indicates that SMTP user enumeration is possible through the VRFY command, 
 
 <img width="900" height="260" alt="image" src="https://github.com/user-attachments/assets/c0a10756-648f-48b6-8ed2-f484f74147dd" />
 
+Challenge 8: NTP enumeration
+Command: ntpq -p 192.168.56.105
+Evidence: the output was “***Request timed out”.
+Interpretation: the target does not answer NTP queries on UDP 123, so no peer list or stratum could be read. NTP is not exposed on this host.
+Screenshot: ntpq timeout.
+
+<img width="394" height="148" alt="image" src="https://github.com/user-attachments/assets/436be5e5-42cb-4979-a059-3ab10aec658a" />
+
+Challenge 9: FTP banner
+Command: nc 192.168.56.105 21
+Evidence: the banner is “220 (vsFTPd 2.3.4)”.
+Interpretation: the version is vsFTPd 2.3.4, a release that was distributed with a backdoor (CVE-2011-2523). Recording the exact version is enough to flag it for patching; no exploit was attempted.
+Screenshot: FTP banner grab.
+
+<img width="363" height="152" alt="image" src="https://github.com/user-attachments/assets/ad18e32d-bff4-4dc2-982b-e7c9bac7a358" />
+
+Challenge 10: Anonymous FTP login
+Command: ftp 192.168.56.105, user anonymous, empty password.
+Evidence: the server replied “331 Please specify the password” and then “230 Login successful”. The system type is UNIX and binary mode was selected. No directory listing was captured in the screenshot.
+Interpretation: anonymous FTP is enabled, so anyone on the network can read whatever the FTP root exposes.
+Screenshot: anonymous FTP login.
+
+<img width="550" height="320" alt="image" src="https://github.com/user-attachments/assets/7cf141fc-d9e2-4216-9f2a-7a143792e6b1" />
 
 
+Section B: Intermediate enumeration
+Challenge 11: SMB NSE enumeration
+Commands: nmap --script smb-os-discovery -p445 192.168.56.105 and nmap --script smb-enum-users -p445 192.168.56.105.
+Evidence: smb-os-discovery reported OS Unix (Samba 3.0.20-Debian), computer name metasploitable, domain name localdomain and FQDN metasploitable.localdomain, with system time 2026-12-17T09:45:01-05:00 (7.43 s). smb-enum-users listed accounts with their RIDs, each flagged “Normal user account, Account disabled”: backup 1068, bin 1004, bind 1210, daemon 1002, dhcp 1202, distccd 1222, ftp 1214, games 1010 and gnats 1082. The screenshot cuts off after gnats.
+Interpretation: the Samba version is old and exact. The user list comes without credentials, and the RIDs match those enum4linux found in challenge 12.
+Screenshot: both NSE scripts.
+
+<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/22412a0f-2848-4806-bc55-f7586299d087" />
 
 
+Challenge 12: enum4linux
+Command: enum4linux -a 192.168.56.105, run on 17 December 2026 at 09:04:47.
+Evidence:
+•	Workgroup is WORKGROUP; the NetBIOS table matches challenge 1.
+•	“Server 192.168.56.105 allows sessions using username ‘’, password ‘’”: a null session works. The domain SID is NULL.
+•	OS information came from srvinfo: Samba 3.0.20-Debian, platform_id 500, OS version 4.9, server type 0x9a03. The smbclient method failed.
+•	35 local accounts were listed (index 0x1 to 0x23), among them root, msfadmin, user, postgres, mysql, ftp, sshd, tomcat55 and www-data. Only msfadmin and user have acb 0x10 (enabled); the others show 0x11 (disabled).
+•	Share mapping: IPC$ returned N/A and ADMIN$ was DENIED; listing returned NT_STATUS_NETWORK_ACCESS_DENIED.
+•	Password policy: minimum length 5, no history, no maximum age, complexity flags 000000, account lockout threshold None. rpcclient reported complexity disabled and minimum length 0.
+Interpretation: a null session exposes the full account list and the password policy. The policy is weak, with short passwords allowed and no lockout, so password guessing against these accounts would not be stopped.
+Screenshots: target and session check, user list, password policy.
+
+<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/c96e7ba4-ea91-4de5-a265-e3599ba6bdfd" />
+
+<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/a7795812-b0c8-440b-9c7c-853c1bd14251" />
+
+<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/cc400f1d-754f-4974-96fb-162e41595325" />
+
+Challenge 13: NFS exports
+Command: showmount -e 192.168.56.105
+Evidence: “Export list for 192.168.56.105: / *”.
+Interpretation: the whole root filesystem is exported to every host. This is the most serious finding in the lab, since any client can attempt to mount the server’s entire disk.
+Screenshot: showmount output.
+
+<img width="488" height="141" alt="image" src="https://github.com/user-attachments/assets/e6f21e59-fb5a-4ca6-8506-e2e0ba1cadb0" />
+
+Challenge 15: DNS zone transfer
+Commands: dig axfr metasploitable.localdomain @192.168.56.105 and dnsrecon -d metasploitable.localdomain -t axfr.
+Evidence: dig printed “; Transfer failed.”. dnsrecon resolved the SOA and NS records, removed duplicate name servers and reported “axfr: No records were returned”.
+Interpretation: the zone transfer is refused, which is the secure result. The zone cannot be copied wholesale.
+Screenshot: dig axfr and dnsrecon.
+
+<img width="900" height="348" alt="image" src="https://github.com/user-attachments/assets/e66e3fd5-b943-42ab-9332-adb1f340d5d3" />
 
 
+Challenge 17: OS detection
+Command: nmap -O 192.168.56.105 (Nmap 7.95, 09:49, 58.42 s).
+Evidence: 977 ports closed and 23 open: 21, 22, 23, 25, 53, 80, 111, 139, 445, 512, 513, 514, 1099, 1524, 2049, 2121, 3306, 5432, 5900, 6000, 6667, 8009 and 8180. Nmap guessed device type VoIP adapter, bridge or general purpose; “Running (JUST GUESSING)”: AT&T embedded 93%, Oracle VirtualBox 91%, Slirp 91%, QEMU 91%. Aggressive guesses: AT&T BGW210 voice gateway 93%, Oracle VirtualBox Slirp NAT bridge 91%. Result: “No exact OS matches for host (test conditions non-ideal)”.
+Interpretation: the guess describes the VirtualBox NAT layer, not the guest, so accuracy is low. TTL 64 (challenge 5) and the Samba and Postfix banners show the real OS is Linux. The extra open ports compared with challenge 2 are 512, 1099 (Java RMI), 1524 (ingreslock backdoor port), 6667 (IRC) and 8180.
+Screenshot: nmap -O.
 
+<img width="900" height="872" alt="image" src="https://github.com/user-attachments/assets/a9bab334-a0b2-47e3-9496-0c0ca1686f4f" />
 
+Challenge 18: Finger enumeration
+Command: finger @192.168.56.105
+Evidence: “finger: connect: Connection refused”.
+Interpretation: the finger service (TCP 79) is not running, so no logged-in users leak this way.
+Screenshot: finger refused.
 
+<img width="567" height="113" alt="image" src="https://github.com/user-attachments/assets/7fe1cea1-4f4b-428f-814b-13ccaefae103" />
 
+Challenge 19: RPC info
+Command: rpcinfo -p 192.168.56.105
 
+**RPC Enumeration Results**
 
+The `rpcinfo -p` command was used to identify available RPC services and their registered program numbers, versions, and ports on the target machine.
 
+| Program | Service | Versions | Ports |
+|---|---|---|---|
+| `100000` | portmapper | 2 | 111 TCP/UDP |
+| `100024` | status | 1 | 50984 UDP, 54217 TCP |
+| `100003` | nfs | 2, 3, 4 | 2049 TCP/UDP |
+| `100021` | nlockmgr | 1, 3, 4 | 35468 UDP, 52741 TCP |
+| `100005` | mountd | 1, 2, 3 | 36679 UDP, 56997 TCP |
 
+**Interpretation:**
 
+The RPC enumeration identified five registered RPC services on the target machine. The portmapper service operates on port 111, while NFS operates on port 2049.
 
+The presence of NFS, mountd, and nlockmgr indicates that the target provides network file-sharing services. These services may expose shared resources if improperly configured.
 
+The discovered RPC services and ports provide useful information for further network enumeration and security assessment.
 
+<img width="669" height="792" alt="image" src="https://github.com/user-attachments/assets/2b0f7478-cb71-4d88-ad4c-7a2adcb97d3b" />
 
+Challenge 20: DNSSEC enumeration
+Command: nmap --script dns-nsec-enum google.com (Nmap 7.95, 09:55).
+Evidence: Nmap scanned 173.194.41.113 (rDNS lhr08s02-in-f17.1e100.net), host up at 0.011 s latency, in 12.29 s. 998 ports were filtered; only 80/tcp http and 443/tcp https were open. The script printed no NSEC records.
+Interpretation: the script only works against a DNS server, and this address exposes no DNS port, so there was nothing to walk. No NSEC chain was disclosed.
+Screenshot: dns-nsec-enum (below the rpcinfo output).
+ 
+<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/f9177e5b-bd73-46cf-878c-6a8b6844ea8e" />
 
+Section C: Advanced enumeration
+Challenge 22: Correlation table
+Method: results from SMB (enum4linux and the smb-enum-users script), SMTP (VRFY) and FTP were merged by username. LDAP and SNMP produced no data, so they are not in the table.
 
+#### User Account Correlation Results
 
+The following table consolidates user account information collected from SMB enumeration using enum4linux and Nmap NSE scripts, SMTP VRFY, and FTP enumeration.
 
+| Username | SMB enum4linux | SMB NSE | SMTP VRFY | FTP | Notes |
+|---|---|---|---|---|---|
+| root | RID 0x3e8, disabled | Not in captured part | 252 valid | None | Valid mail account despite SMB flag |
+| msfadmin | RID 0xbb8, enabled | Not in captured part | 252 valid | None | Likely the main login account |
+| user | RID 0xbba, enabled | Not in captured part | 252 valid | None | Full name: "just a user,111,," |
+| ftp | RID 0x4be, disabled | RID 1214 | Not tested | Anonymous login accepted | Anonymous FTP confirmed |
+| backup | RID 0x42c, disabled | RID 1068 | Not tested | None | RID agrees across tools |
+| bin | RID 0x3ec, disabled | RID 1004 | Not tested | None | RID agrees across tools |
+| games | RID 0x3f2, disabled | RID 1010 | Not tested | None | RID agrees across tools |
+| gnats | RID 0x43a, disabled | RID 1082 | Not tested | None | RID agrees across tools |
 
+**Interpretation:**
+
+The correlation results demonstrate that multiple enumeration techniques can identify user accounts and their associated information.
+
+The SMB enumeration identified eight accounts, including enabled and disabled accounts. The SMTP VRFY results independently confirmed three valid usernames: `root`, `msfadmin`, and `user`.
+
+The FTP enumeration confirmed that anonymous login was accepted. Additionally, the matching RID values for `backup`, `bin`, `games`, and `gnats` across enum4linux and SMB NSE results provide consistency between the enumeration tools.
+
+These findings demonstrate the importance of combining multiple enumeration techniques to build a more complete picture of the target system's user accounts and exposed services.
+
+Interpretation: three sources agree on the same accounts. msfadmin and user are the only enabled SMB accounts and both are valid mail recipients. Hex RIDs from enum4linux convert to the decimal RIDs from Nmap, for example 0x4be = 1214.
+Challenge 23: DNS cache snooping
+Command: dig example.com @192.168.56.105 +norecurse (17 December 2026, 10:01:14).
+Evidence: status NOERROR, flags qr ra, ANSWER 0, AUTHORITY 13. The authority section lists the 13 root servers A to M.ROOT-SERVERS.NET with TTL 3600000. Query time 72 ms over UDP.
+Interpretation: the +norecurse option asks the server to answer only from its own cache. A cached name would return its A record; an uncached one returns a referral to the root servers. No address came back, so example.com is not cached and no user of this resolver has asked for it recently. The ra flag shows recursion is available, so the server can be probed this way for any other domain name to learn which sites its users visit.
+Screenshot: dig +norecurse.
+
+<img width="900" height="813" alt="image" src="https://github.com/user-attachments/assets/6b76b1e7-dc97-45c7-8963-a1f45aaf3b6b" />
+
+Challenge 24: Wireshark OS detection
+Capture: Wireshark on eth0 while scanning, with the display filter ip.src == 192.168.56.105 && tcp.flags.syn == 1 && tcp.flags.ack == 1.
+Evidence: 3 of 13 packets matched: SYN/ACK replies from ports 25, 22 and 80 (frames 8, 9 and 12) to 10.0.2.15 port 36728, all with Seq=0, Ack=1, Win=65535, Len=0 and MSS=1460. Frame 8 in detail: flags 0x012 (SYN, ACK), window 65535, header length 24 bytes, options of 4 bytes (maximum segment size), ACK to frame 5 after 0.0069 s. The IP header bytes “40 06” give TTL 0x40 = 64 and protocol TCP.
+Interpretation: TTL 64 points to Linux, agreeing with challenge 5. The window of 65535 is larger than the 5840 the lab gives for a Linux 2.6 kernel; it is probably the VirtualBox NAT path rewriting the handshake, the same effect that confused nmap -O in challenge 17. The TTL is the reliable signal.
+Screenshots: filtered SYN/ACK list, frame 8 detail.
+
+<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/7ba8bb3f-e4a3-48ac-8d33-5a907ba69531" />
+
+<img width="900" height="808" alt="image" src="https://github.com/user-attachments/assets/87bc4e23-079d-4b64-aee8-b01bdb97d564" />
+
+Challenge 25: IKE scan VPN fingerprinting
+Commands: sudo nmap -sU -sV -p500,4500 192.168.56.105 and sudo ike-scan -v 192.168.56.105.
+Evidence: Nmap reported 500/udp isakmp and 4500/udp nat-t-ike as open|filtered after 127.29 s. ike-scan 1.9.6 completed three passes in 2.513 s with “0 returned handshake; 0 returned notify”.
+Interpretation: no IKE responder answered, so there is no VPN service to fingerprint and no authentication, hash or encryption details to record. UDP scans cannot tell open from filtered without a reply, which explains the open|filtered label.
+Screenshot: nmap UDP scan and ike-scan.
+
+<img width="900" height="385" alt="image" src="https://github.com/user-attachments/assets/e75aabf3-1f0b-48ef-b184-b7ce67f2bcc7" />
+
+Challenge 29: SMTP enumeration via Nmap
+Commands: nmap -p25 --script=smtp-enum-users 192.168.56.105 and nmap -p25 --script=smtp-open-relay 192.168.56.105.
+Evidence: smtp-enum-users stopped with “Method RCPT returned a unhandled status code” (7.54 s). smtp-open-relay ended with “Server doesn’t seem to be an open relay, all tests failed” (82.68 s).
+Interpretation: the server is not an open relay, which is good. The script could not enumerate users because of the status code the server returns, but the manual VRFY test in challenge 7 already found three valid accounts, so the exposure is real.
+Screenshots: smtp-enum-users, smtp-open-relay.
+
+<img width="888" height="328" alt="image" src="https://github.com/user-attachments/assets/3d51033a-4bad-447e-af12-b858408f2297" />
+
+<img width="900" height="295" alt="image" src="https://github.com/user-attachments/assets/7e7f47c5-6dd9-441e-b4a2-10c60b2e2ec7" />
 
 
 
