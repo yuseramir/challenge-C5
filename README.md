@@ -382,7 +382,7 @@ Screenshots: smtp-enum-users, smtp-open-relay.
 
 
 
-## Consolidated Findings and Risk Assessment
+## 5.Consolidated Findings and Risk Assessment
 
 The most serious exposures identified on `192.168.56.105` are the NFS export of `/` to all hosts, a null-session SMB service with a weak password policy, anonymous FTP access through vsFTPd 2.3.4, and SMTP VRFY account disclosure.
 
