@@ -144,13 +144,15 @@ The SOA record exposes administrative DNS information, including the primary nam
 
 <img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/ca9e2bab-185e-4df9-98b8-2d6d3bc2c05a" />
 
-Challenge 4: SNMPwalk (attempted, not completed)
-Command typed (Kali): snmpwalk -vl -c public 192.168.56.105
-Evidence: Net-SNMP 5.9.4.pre2 answered “Invalid version specified after -v flag: l” and printed its usage text. The version was typed with a lowercase L instead of the digit 1, so no request was sent.
-Correct command: snmpwalk -v1 -c public 192.168.56.105. SNMP uses UDP 161 and no UDP scan of it was run, so nothing can be concluded about the target.
-Screenshot: snmpwalk usage error (bottom of the same capture as the dig MX query).
+Challenge 4: SNMPwalk 
 
-<img width="900" height="439" alt="image" src="https://github.com/user-attachments/assets/649ca5a9-4ad8-4afe-95ba-3134c80fc270" />
+Command (Kali): snmpwalk -v1 -c public 192.168.56.105
+Evidence: SNMP version 1 with community string public returned “Timeout: No Response from 192.168.56.105”.
+Interpretation: the lab expects SNMP to leak sysName, sysDescr, the interface list, uptime and sometimes running processes. None of that came back, so the default community string public is not accepted and the SNMP agent is not reachable on UDP 161 from the attacker machine. This matches the TCP scans, which showed no SNMP-related service. A separate UDP scan was not run, so a closed port cannot be told apart from a filtered one.
+Screenshot: snmpwalk -v1 timeout.
+
+<img width="370" height="67" alt="image" src="https://github.com/user-attachments/assets/c78e5361-f008-4973-9cf5-7c1cd32a81f7" />
+
 
 Challenge 5: TTL OS fingerprinting
 Commands: ping -c 4 192.168.56.105 (Kali) and ping 192.168.56.105 (Windows).
