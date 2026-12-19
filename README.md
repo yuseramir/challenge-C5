@@ -1,4 +1,7 @@
- />IKB21403 Vulnerability Analysis: Chapter 5 Enumeration Technical Report
+NAME : YUSRA AMIRAH BINTI MOHD ARIFIN
+CLASS : L01-B02
+
+IKB21403 Vulnerability Analysis: Chapter 5 Enumeration Technical Report
 
 ## 1. Environment Setup
 
@@ -382,6 +385,28 @@ Screenshots: smtp-enum-users, smtp-open-relay.
 
 <img width="900" height="295" alt="image" src="https://github.com/user-attachments/assets/7e7f47c5-6dd9-441e-b4a2-10c60b2e2ec7" />
 
+Challenge 30: Final CTF enumeration
+
+Method: the findings the lab sheet expects from a typical vulnerable VM were checked against the evidence from the earlier challenges. No new commands were run.
+
+
+| Expected Finding | Result on 192.168.56.105 | Evidence |
+|---|---|---|
+| OS: Linux (Ubuntu/Debian) | Found: Linux, with Samba 3.0.20-Debian and Postfix (Ubuntu) | Challenges 5, 11, 7 |
+| Dozens of open ports | Found: 23 open TCP ports in the full scan | Challenges 2, 17 |
+| SMB: Guest login allowed | Found: Null session (empty username and password); guest login itself was not tested | Challenge 12 |
+| SNMP public string works | Not found: `snmpwalk` timed out | Challenge 4 |
+| DNS zone transfer enabled | Not found: Zone transfer refused | Challenge 15 |
+| LDAP anonymous bind allowed | Not found: LDAP ports filtered; server unreachable | Challenge 6 |
+| NFS export `/home` | Found, and worse: `/` is exported to everyone | Challenge 13 |
+| SMTP VRFY shows valid users | Found: `root`, `msfadmin`, and `user` confirmed | Challenge 7 |
+| IKE scan shows PSK support | Not found: No handshake returned | Challenge 25 |
+| IPv6 address responding | Not tested | None |
+| NTP pointing to upstream servers | Not found: No response to `ntpq` | Challenge 8 |
+
+Result: 5 of the 11 expected findings are present, 5 were enumerated and found absent, and IPv6 was not tested. That is 10 of 11 categories enumerated. The lab sheet asks for 10 of 13 categories, but it lists only 11, so the sheet’s own count does not match its list.
+Extra findings beyond the sheet: anonymous FTP login on vsFTPd 2.3.4 (challenges 9 and 10), a weak SMB password policy with no lockout (12), DNS recursion open to cache snooping (23), and RPC services exposed through the portmapper (19).
+Interpretation: the target is a Linux host whose main weaknesses are in file sharing and account disclosure (NFS, SMB, SMTP, FTP). Its network infrastructure services (SNMP, LDAP, NTP, IKE, zone transfers) are not exposed. The one gap is IPv6, which would need nmap -6 against the host’s IPv6 address.
 
 
 ## 5.Consolidated Findings and Risk Assessment
@@ -459,6 +484,13 @@ For a production environment, the high-risk findings should be addressed first. 
 - Firewall RPC high ports to prevent access from untrusted networks.
 - Disable unnecessary RPC services and NFS-related components.
 - Allow RPC communication only from authorized hosts.
+
+## 7. Limitations and conclusion
+
+•	Challenge 4 (SNMPwalk) timed out with no response, so no SNMP data was obtained and UDP 161 was not scanned separately. Challenge 14 (SNMP NSE) was not run.
+•	VirtualBox NAT distorted the OS fingerprint (challenges 17 and 24), so the TTL is a better guide than the Nmap guess.
+•	The Kali and Windows hosts used different Nmap versions (7.95 and 7.992); results were compared only at the level of open ports.
+
 
 ### Overall Assessment
 
