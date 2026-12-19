@@ -488,7 +488,9 @@ For a production environment, the high-risk findings should be addressed first. 
 ## 7. Limitations and conclusion
 
 •	Challenge 4 (SNMPwalk) timed out with no response, so no SNMP data was obtained and UDP 161 was not scanned separately. Challenge 14 (SNMP NSE) was not run.
+
 •	VirtualBox NAT distorted the OS fingerprint (challenges 17 and 24), so the TTL is a better guide than the Nmap guess.
+
 •	The Kali and Windows hosts used different Nmap versions (7.95 and 7.992); results were compared only at the level of open ports.
 
 
